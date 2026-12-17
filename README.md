@@ -11,6 +11,7 @@ Launcher nativo para PC escrito en **Rust + WebView2** para jugar **Call of Duty
 - **Descarga dinámica bajo demanda:** no necesitas descargar un backup completo antes de jugar. Al abrir `bo1.exe` en una carpeta vacía, descarga automáticamente solo los archivos del menú, el motor WASM y los packs del mapa que elijas, guardándolos en caché local (`./data/`).
 - **Caché inteligente compartida:** los archivos comunes del juego se guardan en `data/game/` y los específicos de cada mapa en `data/maps/<mapa>/`, evitando descargas repetidas al cambiar de mapa.
 - **Modo offline:** una vez descargado un mapa, puedes iniciar con `--offline` para jugar sin conexión a internet.
+- **Windowed Fullscreen (sin bordes):** alterna en cualquier momento con **`Alt + Enter`** o **`F11`**, o desde la casilla **Fullscreen** del lobby.
 
 ## Requisitos
 

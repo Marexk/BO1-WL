@@ -27,8 +27,8 @@ use std::thread;
 
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop};
-use tao::window::WindowBuilder;
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tao::window::{Fullscreen, WindowBuilder};
 use wry::{WebContext, WebViewBuilder};
 
 use crate::downloader::DynamicDownloader;
@@ -53,6 +53,12 @@ struct LauncherConfig {
     auto_download: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum UserEvent {
+    ToggleFullscreen,
+    SetFullscreen(bool),
+}
+
 struct ServerState {
     data_dir: PathBuf,
     web_root: PathBuf, // data/vel.gg/bsz
@@ -63,6 +69,7 @@ struct ServerState {
     hub: Arc<RelayHub>,
     p2p: Arc<P2pHub>,
     downloader: Arc<DynamicDownloader>,
+    event_proxy: EventLoopProxy<UserEvent>,
     remote_relay: Mutex<Option<String>>,
 }
 
@@ -113,6 +120,9 @@ fn main() {
         .map(|a| a.port())
         .unwrap_or(config.lan_port);
 
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let event_proxy = event_loop.create_proxy();
+
     let hub = Arc::new(RelayHub::new());
     let p2p = Arc::new(P2pHub::new());
     let downloader = Arc::new(DynamicDownloader::new(config.auto_download));
@@ -126,6 +136,7 @@ fn main() {
         hub: Arc::clone(&hub),
         p2p: Arc::clone(&p2p),
         downloader: Arc::clone(&downloader),
+        event_proxy,
         remote_relay: Mutex::new(config.initial_relay.clone()),
     });
 
@@ -184,7 +195,6 @@ fn main() {
     let profile_dir = config.data_dir.join("webview_profile");
     let _ = fs::create_dir_all(&profile_dir);
 
-    let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
         .with_title("BO1 Zombies")
         .with_inner_size(LogicalSize::new(1280.0, 720.0))
@@ -201,12 +211,30 @@ fn main() {
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            *control_flow = ControlFlow::Exit;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::UserEvent(user_ev) => match user_ev {
+                UserEvent::ToggleFullscreen => {
+                    if window.fullscreen().is_some() {
+                        window.set_fullscreen(None);
+                    } else {
+                        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                    }
+                }
+                UserEvent::SetFullscreen(enable) => {
+                    if enable {
+                        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                    } else {
+                        window.set_fullscreen(None);
+                    }
+                }
+            },
+            _ => {}
         }
     });
 }
@@ -571,6 +599,23 @@ fn handle_client(mut stream: TcpStream, state: &ServerState, is_lan_listener: bo
             Cross-Origin-Resource-Policy: same-origin\r\n\
             Connection: close\r\n\r\n";
         let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+
+    // Control nativo de Windowed Fullscreen (Borderless) desde Alt+Enter / F11 / checkbox Fullscreen
+    if path_preview == "/__local_api/fullscreen" && method == "POST" {
+        let body = read_http_body(&mut reader, content_length, 1024);
+        let mode = parse_json(&body)
+            .ok()
+            .and_then(|v| v.get_str("mode").map(|s| s.to_ascii_lowercase()))
+            .unwrap_or_else(|| "toggle".to_string());
+        let ev = match mode.as_str() {
+            "on" | "true" | "enter" => UserEvent::SetFullscreen(true),
+            "off" | "false" | "exit" => UserEvent::SetFullscreen(false),
+            _ => UserEvent::ToggleFullscreen,
+        };
+        let _ = state.event_proxy.send_event(ev);
+        send_bytes(&mut stream, 200, "OK", "application/json; charset=utf-8", br#"{"ok":true}"#, false);
         return;
     }
 
