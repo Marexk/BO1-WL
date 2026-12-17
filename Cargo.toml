@@ -1,0 +1,18 @@
+[package]
+name = "bo1"
+version = "0.2.0"
+edition = "2021"
+
+[[bin]]
+name = "bo1"
+path = "src/main.rs"
+
+[dependencies]
+tao = "0.38"
+wry = "0.58"
+tungstenite = { version = "0.24", features = ["native-tls"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

@@ -1,0 +1,25 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Binarios compilados
+bo1.exe
+*.exe
+
+# Datos descargados y cache local del juego
+/data/
+/backup/
+/webview_profile/
+*.dl
+*.assembling
+*.part*
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
